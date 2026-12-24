@@ -21,5 +21,8 @@ std::optional<PrinterType> parsePrinterType(std::string_view value);
 std::unique_ptr<PrinterBackend> createPrinterBackend(
     PrinterType type,
     SerialPort& serialPort,
-    int dpi = 203
+    int dpi = 203,
+    int printWidthDots = 576,
+    int paddingLeftDots = 0,
+    int paddingRightDots = 0
 );

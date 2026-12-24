@@ -291,10 +291,10 @@ bool AppController::initializePrinter()
     PE_PrinterConfig config{};
 
     config.printer_type =
-        settings_.printerType.c_str();
+        settings_.printerType;
 
     config.port =
-        settings_.port.c_str();
+        settings_.port;
 
     config.baud_rate =
         settings_.baudRate;
@@ -319,10 +319,10 @@ bool AppController::initializePrinter()
 
     const PE_Result result = pe_initialize(
         printer_,
-        &config
+        config
     );
 
-    if (result != PE_OK) {
+    if (result != PE_Result::PE_OK) {
         pe_destroy(printer_);
 
         printer_ = nullptr;
@@ -1149,7 +1149,7 @@ void AppController::testPrint()
     const std::wstring testText = getControlText(testTextEdit_);
     const std::string utf8TestText = wideToUtf8(testText);
     const std::lock_guard lock(printerMutex_);
-    const bool printed = pe_print_test_text(printer_, utf8TestText.c_str()) == PE_OK;
+    const bool printed = pe_print_test_text(printer_, utf8TestText) == PE_Result::PE_OK;
     appendLog(printed ? L"설정값 테스트 출력 완료." : L"테스트 출력 실패.");
     MessageBoxW(window_, printed ? L"설정값을 테스트 출력했습니다." : L"테스트 출력에 실패했습니다.",
         L"테스트 출력", MB_OK | (printed ? MB_ICONINFORMATION : MB_ICONERROR));
@@ -1179,9 +1179,9 @@ void AppController::updateStatusLabel()
     }
 
     const std::lock_guard lock(printerMutex_);
-    const char* detectedType = pe_get_printer_type(printer_);
+    const std::string detectedType = pe_get_printer_type(printer_);
     const std::wstring status = L"연결됨 · " +
-        utf8ToWide(detectedType ? detectedType : "") +
+        utf8ToWide(detectedType) +
         (settings_.printerType == "AUTO" ? L" 자동 선택" : L"");
 
     SetWindowTextW(statusLabel_, status.c_str());

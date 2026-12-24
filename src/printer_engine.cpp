@@ -15,20 +15,20 @@
 #include <string>
 
 struct PE_Printer {
-    std::string printerType; // std = C++ 표준 라이브러리 namespace, string = 문자열 클래스
-    std::string port;        // 시리얼 포트 이름 (예: COM3)
+    std::string printerType;    // std = C++ 표준 라이브러리 namespace, string = 문자열 클래스
+    std::string port;           // 시리얼 포트 이름 (예: COM3)
 
-    int baudRate = 0;        // 통신 속도 (예: 9600, 115200)
-    int dataBits = 0;        // 데이터 비트 수 (보통 8)
-    int stopBits = 0;        // 정지 비트 수 (보통 1)
-    int parity = 0;          // 패리티 설정 (0: 없음, 1: 홀수, 2: 짝수 등)
+    int baudRate = 0;           // 통신 속도 (예: 9600, 115200)
+    int dataBits = 0;           // 데이터 비트 수 (보통 8)
+    int stopBits = 0;           // 정지 비트 수 (보통 1)
+    int parity = 0;             // 패리티 설정 (0: 없음, 1: 홀수, 2: 짝수 등)
 
-    int dpi = 0;             // 프린터 해상도 (예: 203dpi)
-    int printWidthDots = 0;  // 실제 인쇄 가능한 가로 폭(dot)
-    int paddingLeftDots = 0;
-    int paddingRightDots = 0;
-    int asciiCharWidthDots = 12;
-    int textWidthColumns = 0;
+    int dpi = 0;                // 프린터 해상도 (예: 203dpi)
+    int printWidthDots = 0;     // 실제 인쇄 가능한 가로 폭(dot)
+    int paddingLeftDots = 0;    // 콘텐츠 왼쪽 여백. 기본값 0
+    int paddingRightDots = 0;   // 콘텐츠 오른쪽 여백. 기본값 0
+    int asciiCharWidthDots = 12; // 영문/숫자 한 글자의 기준 폭. 0 이하면 기본값 12
+    int textWidthColumns = 0;   // 한 줄 텍스트 칸 수. 0이면 dot 설정에서 자동 계산
 
     SerialPort serialPort;   // 실제 COM 포트 연결 담당
     std::unique_ptr<PrinterBackend> backend;
@@ -39,46 +39,42 @@ struct PE_Printer {
 namespace {
 
 // 설정값이 정상적인지 검사
-bool isValidConfig(const PE_PrinterConfig* config)
+bool isValidConfig(const PE_PrinterConfig& config)
 {
-    if (!config) {
-        return false;
-    }
-
-    if (!config->printer_type || !parsePrinterType(config->printer_type)) {
+    if (!parsePrinterType(config.printer_type)) {
         return false;
     }
 
     // 프린터 출력 정보는 필수
-    if (config->dpi <= 0 || config->print_width_dots <= 0 ||
-        config->padding_left_dots < 0 || config->padding_right_dots < 0 ||
-        config->ascii_char_width_dots < 0 || config->text_width_columns < 0) {
+    if (config.dpi <= 0 || config.print_width_dots <= 0 ||
+        config.padding_left_dots < 0 || config.padding_right_dots < 0 ||
+        config.ascii_char_width_dots < 0 || config.text_width_columns < 0) {
         return false;
     }
 
-    if (config->padding_left_dots + config->padding_right_dots >=
-        config->print_width_dots) return false;
+    if (config.padding_left_dots + config.padding_right_dots >=
+        config.print_width_dots) return false;
 
-    if (config->text_width_columns > 0 &&
-        (config->padding_left_dots > 0 || config->padding_right_dots > 0)) {
+    if (config.text_width_columns > 0 &&
+        (config.padding_left_dots > 0 || config.padding_right_dots > 0)) {
         return false;
     }
 
     // port가 있는 경우에만 시리얼 통신 설정 검사
-    if (config->port && config->port[0] != '\0') {
-        if (config->baud_rate <= 0) {
+    if (!config.port.empty()) {
+        if (config.baud_rate <= 0) {
             return false;
         }
 
-        if (config->data_bits < 5 || config->data_bits > 8) {
+        if (config.data_bits < 5 || config.data_bits > 8) {
             return false;
         }
 
-        if (config->stop_bits != 1 && config->stop_bits != 2) {
+        if (config.stop_bits != 1 && config.stop_bits != 2) {
             return false;
         }
 
-        if (config->parity < 0 || config->parity > 4) {
+        if (config.parity < 0 || config.parity > 4) {
             return false;
         }
     }
@@ -102,23 +98,22 @@ void printDebugInfo(const PE_Printer* printer)
 
 } // namespace
 
-PE_Printer* pe_create(void)
+PE_Printer* pe_create()
 {
-    // C API 밖으로 bad_alloc 예외가 튀어나가지 않게 처리
     return new (std::nothrow) PE_Printer();
 }
 
 PE_Result pe_initialize(
     PE_Printer* printer,
-    const PE_PrinterConfig* config
+    const PE_PrinterConfig& config
 )
 {
-    if (!printer || !config) {
-        return PE_ERROR_INVALID_ARGUMENT;
+    if (!printer) {
+        return PE_Result::PE_ERROR_INVALID_ARGUMENT;
     }
 
     if (!isValidConfig(config)) {
-        return PE_ERROR_INVALID_ARGUMENT;
+        return PE_Result::PE_ERROR_INVALID_ARGUMENT;
     }
 
     // 이미 초기화되어 있다면 기존 연결부터 종료
@@ -126,20 +121,20 @@ PE_Result pe_initialize(
         pe_shutdown(printer);
     }
 
-    printer->port = config->port ? config->port : "";
+    printer->port = config.port;
 
-    printer->baudRate = config->baud_rate;
-    printer->dataBits = config->data_bits;
-    printer->stopBits = config->stop_bits;
-    printer->parity = config->parity;
+    printer->baudRate = config.baud_rate;
+    printer->dataBits = config.data_bits;
+    printer->stopBits = config.stop_bits;
+    printer->parity = config.parity;
 
-    printer->dpi = config->dpi;
-    printer->printWidthDots = config->print_width_dots;
-    printer->paddingLeftDots = config->padding_left_dots;
-    printer->paddingRightDots = config->padding_right_dots;
-    printer->asciiCharWidthDots = config->ascii_char_width_dots > 0
-        ? config->ascii_char_width_dots : 12;
-    printer->textWidthColumns = config->text_width_columns;
+    printer->dpi = config.dpi;
+    printer->printWidthDots = config.print_width_dots;
+    printer->paddingLeftDots = config.padding_left_dots;
+    printer->paddingRightDots = config.padding_right_dots;
+    printer->asciiCharWidthDots = config.ascii_char_width_dots > 0
+        ? config.ascii_char_width_dots : 12;
+    printer->textWidthColumns = config.text_width_columns;
 
     // COM 포트가 지정되어 있으면 실제 시리얼 포트 연결
     if (!printer->port.empty()) {
@@ -161,11 +156,11 @@ PE_Result pe_initialize(
 
             printer->initialized = false;
 
-            return PE_ERROR_CONNECTION;
+            return PE_Result::PE_ERROR_CONNECTION;
         }
     }
 
-    const PrinterType requestedType = *parsePrinterType(config->printer_type);
+    const PrinterType requestedType = *parsePrinterType(config.printer_type);
     const PrinterType actualType = requestedType == PrinterType::Auto &&
             printer->serialPort.isOpen()
         ? detectPrinterType(printer->serialPort)
@@ -174,12 +169,15 @@ PE_Result pe_initialize(
     printer->backend = createPrinterBackend(
         actualType,
         printer->serialPort,
-        printer->dpi
+        printer->dpi,
+        printer->printWidthDots,
+        printer->paddingLeftDots,
+        printer->paddingRightDots
     );
 
     if (!printer->backend) {
         printer->serialPort.close();
-        return PE_ERROR_NOT_INITIALIZED;
+        return PE_Result::PE_ERROR_NOT_INITIALIZED;
     }
 
     printer->printerType = actualType == PrinterType::Bixolon
@@ -191,20 +189,20 @@ PE_Result pe_initialize(
 
     printDebugInfo(printer);
 
-    return PE_OK;
+    return PE_Result::PE_OK;
 }
 
 PE_Result pe_print_test(PE_Printer* printer)
 {
-    return pe_print_test_text(printer, nullptr);
+    return pe_print_test_text(printer, "");
 }
 
-PE_Result pe_print_test_text(PE_Printer* printer, const char* customText)
+PE_Result pe_print_test_text(PE_Printer* printer, const std::string& customText)
 {
     PrinterBackend* backend = pe_backend(printer);
 
     if (!backend) {
-        return PE_ERROR_NOT_INITIALIZED;
+        return PE_Result::PE_ERROR_NOT_INITIALIZED;
     }
 
     pe::layout::LayoutConfig layout;
@@ -249,11 +247,11 @@ PE_Result pe_print_test_text(PE_Printer* printer, const char* customText)
         !printLine(numberLine("Padding(R) : ", printer->paddingRightDots)) ||
         !printLine(numberLine("Content col: ", contentWidthColumns)) ||
         !printLine(widthGuide)) {
-        return PE_ERROR_PRINT;
+        return PE_Result::PE_ERROR_PRINT;
     }
 
-    if (customText && customText[0] != '\0') {
-        if (!printLine("------------------------------")) return PE_ERROR_PRINT;
+    if (!customText.empty()) {
+        if (!printLine("------------------------------")) return PE_Result::PE_ERROR_PRINT;
         const auto lines = pe::layout::alignedText(
             customText,
             pe::layout::TextAlignment::Left,
@@ -264,46 +262,45 @@ PE_Result pe_print_test_text(PE_Printer* printer, const char* customText)
                 if (!backend->setAbsolutePosition(
                         layout.paddingLeftDots + part.xDots
                     ) || !backend->printText(part.text)) {
-                    return PE_ERROR_PRINT;
+                    return PE_Result::PE_ERROR_PRINT;
                 }
             }
-            if (!backend->lineFeed()) return PE_ERROR_PRINT;
+            if (!backend->lineFeed()) return PE_Result::PE_ERROR_PRINT;
         }
     }
 
     return backend->lineFeed(2) && backend->cut()
-        ? PE_OK
-        : PE_ERROR_PRINT;
+        ? PE_Result::PE_OK
+        : PE_Result::PE_ERROR_PRINT;
 }
 
-PE_Result pe_print_json(PE_Printer* printer, const char* form, const char* json)
+PE_Result pe_print_json(PE_Printer* printer, const std::string& form, const std::string& json)
 {
-    if (!printer || !form || !json) {
-        return PE_ERROR_INVALID_ARGUMENT;
+    if (!printer || form.empty() || json.empty()) {
+        return PE_Result::PE_ERROR_INVALID_ARGUMENT;
     }
 
     const std::string path = std::string("/print/") + form;
     const PrintRouteResult result = routePrintRequest(path, json, printer);
 
-    if (result.statusCode == 200) return PE_OK;
+    if (result.statusCode == 200) return PE_Result::PE_OK;
     if (result.statusCode == 400 || result.statusCode == 404) {
-        return PE_ERROR_INVALID_ARGUMENT;
+        return PE_Result::PE_ERROR_INVALID_ARGUMENT;
     }
     return result.statusCode == 503
-        ? PE_ERROR_PRINT
-        : PE_ERROR_NOT_INITIALIZED;
+        ? PE_Result::PE_ERROR_PRINT
+        : PE_Result::PE_ERROR_NOT_INITIALIZED;
 }
 
 PE_Result pe_print_commands(
     PE_Printer* printer,
-    const PE_PrintCommand* commands,
-    size_t command_count
+    std::span<const PE_PrintCommand> commands
 )
 {
     PrinterBackend* backend = pe_backend(printer);
-    if (!backend) return PE_ERROR_NOT_INITIALIZED;
-    if (!commands || command_count == 0) return PE_ERROR_INVALID_ARGUMENT;
-    if (!backend->initialize()) return PE_ERROR_PRINT;
+    if (!backend) return PE_Result::PE_ERROR_NOT_INITIALIZED;
+    if (commands.empty()) return PE_Result::PE_ERROR_INVALID_ARGUMENT;
+    if (!backend->initialize()) return PE_Result::PE_ERROR_PRINT;
 
     pe::layout::LayoutConfig layout;
     layout.printWidthDots = printer->printWidthDots;
@@ -337,74 +334,69 @@ PE_Result pe_print_commands(
         return true;
     };
 
-    for (size_t i = 0; i < command_count; ++i) {
-        const PE_PrintCommand& command = commands[i];
+    for (const PE_PrintCommand& command : commands) {
         bool ok = false;
 
         switch (command.type) {
-            case PE_COMMAND_TEXT:
-                if (!command.text) return PE_ERROR_INVALID_ARGUMENT;
+            case PE_CommandType::PE_COMMAND_TEXT:
                 ok = printLayoutLines(pe::layout::alignedText(
                     command.text,
                     textAlignment,
                     layout
                 )) && backend->lineFeed();
                 break;
-            case PE_COMMAND_ALIGN_LEFT:
+            case PE_CommandType::PE_COMMAND_ALIGN_LEFT:
                 textAlignment = pe::layout::TextAlignment::Left;
                 ok = applyNativeAlignment();
                 break;
-            case PE_COMMAND_ALIGN_CENTER:
+            case PE_CommandType::PE_COMMAND_ALIGN_CENTER:
                 textAlignment = pe::layout::TextAlignment::Center;
                 ok = applyNativeAlignment();
                 break;
-            case PE_COMMAND_ALIGN_RIGHT:
+            case PE_CommandType::PE_COMMAND_ALIGN_RIGHT:
                 textAlignment = pe::layout::TextAlignment::Right;
                 ok = applyNativeAlignment();
                 break;
-            case PE_COMMAND_FEED:
-                if (command.value < 1) return PE_ERROR_INVALID_ARGUMENT;
+            case PE_CommandType::PE_COMMAND_FEED:
+                if (command.value < 1) return PE_Result::PE_ERROR_INVALID_ARGUMENT;
                 ok = backend->lineFeed(command.value);
                 break;
-            case PE_COMMAND_QR:
-                if (!command.text || command.text[0] == '\0') {
-                    return PE_ERROR_INVALID_ARGUMENT;
+            case PE_CommandType::PE_COMMAND_QR:
+                if (command.text.empty()) {
+                    return PE_Result::PE_ERROR_INVALID_ARGUMENT;
                 }
                 ok = applyNativeAlignment() && backend->printQr(command.text);
                 break;
-            case PE_COMMAND_IMAGE:
+            case PE_CommandType::PE_COMMAND_IMAGE:
                 ok = applyNativeAlignment() && backend->printImage(
-                    command.data,
-                    command.data_size,
+                    command.data.data(),
+                    command.data.size(),
                     command.width,
                     command.height
                 );
                 break;
-            case PE_COMMAND_CUT: ok = backend->cut(); break;
-            case PE_COMMAND_COLUMNS:
-                if (!command.text || !command.secondary_text) {
-                    return PE_ERROR_INVALID_ARGUMENT;
-                }
+            case PE_CommandType::PE_COMMAND_CUT: ok = backend->cut(); break;
+            case PE_CommandType::PE_COMMAND_COLUMNS:
                 ok = printLayoutLines(pe::layout::twoColumns(
                     command.text,
                     command.secondary_text,
                     layout
                 )) && backend->lineFeed();
                 break;
-            default: return PE_ERROR_INVALID_ARGUMENT;
+            default: return PE_Result::PE_ERROR_INVALID_ARGUMENT;
         }
 
-        if (!ok) return PE_ERROR_PRINT;
+        if (!ok) return PE_Result::PE_ERROR_PRINT;
     }
 
-    return PE_OK;
+    return PE_Result::PE_OK;
 }
 
-const char* pe_get_printer_type(const PE_Printer* printer)
+std::string pe_get_printer_type(const PE_Printer* printer)
 {
     return printer && printer->initialized
-        ? printer->printerType.c_str()
-        : nullptr;
+        ? printer->printerType
+        : std::string{};
 }
 
 void pe_shutdown(PE_Printer* printer)

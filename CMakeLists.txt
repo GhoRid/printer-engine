@@ -50,6 +50,7 @@ add_library(
 
     src/printer/bixolon/bixolon_backend.cpp
     src/printer/epson/epson_backend.cpp
+    src/printer/rx831/rx831_backend.cpp
 
     src/print/print_router.cpp
     src/print/receipt_print.cpp
@@ -278,6 +279,7 @@ add_executable(
     src/printer/printer_detect.cpp
     src/printer/bixolon/bixolon_backend.cpp
     src/printer/epson/epson_backend.cpp
+    src/printer/rx831/rx831_backend.cpp
 )
 target_include_directories(printer_backend_test PRIVATE ${PRINTER_ENGINE_INTERNAL_INCLUDE_DIRS})
 add_test(NAME printer_backend_test COMMAND printer_backend_test)

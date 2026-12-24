@@ -2,40 +2,9 @@
 
 #include "bixolon/bixolon_backend.h"
 #include "epson/epson_backend.h"
+#include "rx831/rx831_backend.h"
 
 #include <new>
-
-namespace {
-class Rx831Backend final : public PrinterBackend {
-public:
-    using PrinterBackend::PrinterBackend;
-    const char* name() const override { return "RX831"; }
-    bool alignLeft() override
-    {
-        return PrinterBackend::alignLeft() && send(std::vector<std::uint8_t>{0x1D, 0x50, 0});
-    }
-    bool alignCenter() override
-    {
-        return PrinterBackend::alignCenter() && send(std::vector<std::uint8_t>{0x1D, 0x50, 1});
-    }
-    bool alignRight() override
-    {
-        return PrinterBackend::alignRight() && send(std::vector<std::uint8_t>{0x1D, 0x50, 2});
-    }
-    bool printQr(const std::string& value, int moduleSize = 8) override
-    {
-        if (value.empty() || value.size() > 230 || moduleSize < 1 || moduleSize > 18)
-            return false;
-        std::vector<std::uint8_t> command{
-            0x1D, 0x6C, 0, 0, 0, static_cast<std::uint8_t>(moduleSize),
-            static_cast<std::uint8_t>(value.size() & 0xFF),
-            static_cast<std::uint8_t>(value.size() >> 8)
-        };
-        command.insert(command.end(), value.begin(), value.end());
-        return send(command);
-    }
-};
-}
 
 std::optional<PrinterType> parsePrinterType(std::string_view value)
 {
@@ -51,7 +20,10 @@ std::optional<PrinterType> parsePrinterType(std::string_view value)
 std::unique_ptr<PrinterBackend> createPrinterBackend(
     PrinterType type,
     SerialPort& serialPort,
-    int dpi
+    int dpi,
+    int printWidthDots,
+    int paddingLeftDots,
+    int paddingRightDots
 )
 {
     if (type == PrinterType::Epson) {
@@ -62,7 +34,9 @@ std::unique_ptr<PrinterBackend> createPrinterBackend(
 
     if (type == PrinterType::Rx831) {
         return std::unique_ptr<PrinterBackend>(
-            new (std::nothrow) Rx831Backend(serialPort, dpi, true)
+            new (std::nothrow) Rx831Backend(
+                serialPort, dpi, printWidthDots, paddingLeftDots, paddingRightDots
+            )
         );
     }
 

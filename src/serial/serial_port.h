@@ -15,10 +15,10 @@ public:
     SerialPort();
     ~SerialPort();
 
-    // 현재 OS에서 사용 가능한 시리얼 포트 목록을 조회한다.
+    // 현재 OS에서 사용 가능한 시리얼 포트 목록을 조회
     static std::vector<SerialPortInfo> listPorts();
 
-    // 시리얼 포트를 연다.
+    // 시리얼 포트 오픈
     bool open(
         const std::string& port,
         int baudRate,
@@ -27,9 +27,9 @@ public:
         int parity
     );
 
-    // 프린터로 데이터를 전송한다.
+    // 데이터 전송
     bool write(const void* data, std::size_t size);
-
+    
     // 프린터 응답을 timeout까지 읽는다. timeout이면 0을 반환한다.
     std::size_t read(void* data, std::size_t size);
 

@@ -18,27 +18,34 @@ int main()
     config.ascii_char_width_dots = 12;
 
     assert(printer);
+    assert(pe_get_printer_type(printer).empty());
+    assert(pe_get_printer_type(nullptr).empty());
+    assert(pe_initialize(printer, PE_PrinterConfig{}) == PE_Result::PE_ERROR_INVALID_ARGUMENT);
     config.printer_type = "GENERIC_ESC_POS";
-    assert(pe_initialize(printer, &config) == PE_ERROR_INVALID_ARGUMENT);
+    assert(pe_initialize(printer, config) == PE_Result::PE_ERROR_INVALID_ARGUMENT);
     config.printer_type = "EPSON";
-    assert(pe_initialize(printer, &config) == PE_OK);
-    assert(std::string(pe_get_printer_type(printer)) == "EPSON");
+    assert(pe_initialize(printer, config) == PE_Result::PE_OK);
+    assert(pe_get_printer_type(printer) == "EPSON");
     config.printer_type = "AUTO";
-    assert(pe_initialize(printer, &config) == PE_OK);
-    assert(std::string(pe_get_printer_type(printer)) == "BIXOLON");
+    assert(pe_initialize(printer, config) == PE_Result::PE_OK);
+    assert(pe_get_printer_type(printer) == "BIXOLON");
     config.printer_type = "BIXOLON_SRP";
-    assert(pe_initialize(printer, &config) == PE_OK);
-    assert(std::string(pe_get_printer_type(printer)) == "BIXOLON_SRP");
+    assert(pe_initialize(printer, config) == PE_Result::PE_OK);
+    assert(pe_get_printer_type(printer) == "BIXOLON_SRP");
     config.printer_type = "BIXOLON_BK";
-    assert(pe_initialize(printer, &config) == PE_OK);
-    assert(std::string(pe_get_printer_type(printer)) == "BIXOLON_BK");
+    assert(pe_initialize(printer, config) == PE_Result::PE_OK);
+    assert(pe_get_printer_type(printer) == "BIXOLON_BK");
     config.printer_type = "AUTO";
     config.text_width_columns = 48;
-    assert(pe_initialize(printer, &config) == PE_ERROR_INVALID_ARGUMENT);
+    assert(pe_initialize(printer, config) == PE_Result::PE_ERROR_INVALID_ARGUMENT);
     config.padding_left_dots = 0;
     config.padding_right_dots = 0;
-    assert(pe_initialize(printer, &config) == PE_OK);
+    assert(pe_initialize(printer, config) == PE_Result::PE_OK);
+    const std::string savedType = pe_get_printer_type(printer);
+    pe_shutdown(printer);
+    assert(pe_get_printer_type(printer).empty());
     pe_destroy(printer);
+    assert(savedType == "BIXOLON");
 
     assert(detectPrinterTypeFromResponse(
         std::string_view("_EPSON\0", 7)
@@ -82,6 +89,6 @@ int main()
         nullptr
     ).statusCode == 404);
 
-    assert(pe_print_json(nullptr, "receipt", "{}") == PE_ERROR_INVALID_ARGUMENT);
-    assert(pe_print_commands(nullptr, nullptr, 0) == PE_ERROR_NOT_INITIALIZED);
+    assert(pe_print_json(nullptr, "receipt", "{}") == PE_Result::PE_ERROR_INVALID_ARGUMENT);
+    assert(pe_print_commands(nullptr, {}) == PE_Result::PE_ERROR_NOT_INITIALIZED);
 }

@@ -49,21 +49,21 @@ int intOption(const Napi::Object& object, const char* name, int fallback)
 
 void throwResult(Napi::Env env, PE_Result result)
 {
-    Napi::Error::New(env, "printer-engine error: " + std::to_string(result))
+    Napi::Error::New(env, "printer-engine error: " + std::to_string(static_cast<int>(result)))
         .ThrowAsJavaScriptException();
 }
 
 bool commandType(const std::string& name, PE_CommandType& type)
 {
-    if (name == "text") type = PE_COMMAND_TEXT;
-    else if (name == "left") type = PE_COMMAND_ALIGN_LEFT;
-    else if (name == "center") type = PE_COMMAND_ALIGN_CENTER;
-    else if (name == "right") type = PE_COMMAND_ALIGN_RIGHT;
-    else if (name == "feed") type = PE_COMMAND_FEED;
-    else if (name == "qr") type = PE_COMMAND_QR;
-    else if (name == "image") type = PE_COMMAND_IMAGE;
-    else if (name == "cut") type = PE_COMMAND_CUT;
-    else if (name == "columns") type = PE_COMMAND_COLUMNS;
+    if (name == "text") type = PE_CommandType::PE_COMMAND_TEXT;
+    else if (name == "left") type = PE_CommandType::PE_COMMAND_ALIGN_LEFT;
+    else if (name == "center") type = PE_CommandType::PE_COMMAND_ALIGN_CENTER;
+    else if (name == "right") type = PE_CommandType::PE_COMMAND_ALIGN_RIGHT;
+    else if (name == "feed") type = PE_CommandType::PE_COMMAND_FEED;
+    else if (name == "qr") type = PE_CommandType::PE_COMMAND_QR;
+    else if (name == "image") type = PE_CommandType::PE_COMMAND_IMAGE;
+    else if (name == "cut") type = PE_CommandType::PE_COMMAND_CUT;
+    else if (name == "columns") type = PE_CommandType::PE_COMMAND_COLUMNS;
     else return false;
     return true;
 }
@@ -110,7 +110,7 @@ Napi::Value setForms(const Napi::CallbackInfo& info)
                 return env.Undefined();
             }
 
-            if (parsedStep.type == PE_COMMAND_TEXT || parsedStep.type == PE_COMMAND_QR) {
+            if (parsedStep.type == PE_CommandType::PE_COMMAND_TEXT || parsedStep.type == PE_CommandType::PE_COMMAND_QR) {
                 parsedStep.text = stringOption(step, "value");
                 if (parsedStep.text.empty()) {
                     Napi::TypeError::New(env, "text and qr steps require value")
@@ -118,7 +118,7 @@ Napi::Value setForms(const Napi::CallbackInfo& info)
                     return env.Undefined();
                 }
             }
-            else if (parsedStep.type == PE_COMMAND_COLUMNS) {
+            else if (parsedStep.type == PE_CommandType::PE_COMMAND_COLUMNS) {
                 parsedStep.text = stringOption(step, "left");
                 parsedStep.secondaryText = stringOption(step, "right");
                 if (parsedStep.text.empty() || parsedStep.secondaryText.empty()) {
@@ -127,7 +127,7 @@ Napi::Value setForms(const Napi::CallbackInfo& info)
                     return env.Undefined();
                 }
             }
-            else if (parsedStep.type == PE_COMMAND_IMAGE) {
+            else if (parsedStep.type == PE_CommandType::PE_COMMAND_IMAGE) {
                 const std::string path = stringOption(step, "value");
                 const int width = intOption(step, "width", 0);
                 const int threshold = intOption(step, "threshold", 160);
@@ -152,7 +152,7 @@ Napi::Value setForms(const Napi::CallbackInfo& info)
                 parsedStep.height = image.height;
                 parsedStep.data = std::move(image.data);
             }
-            else if (parsedStep.type == PE_COMMAND_FEED) {
+            else if (parsedStep.type == PE_CommandType::PE_COMMAND_FEED) {
                 parsedStep.value = intOption(step, "lines", 1);
                 if (parsedStep.value < 1) {
                     Napi::TypeError::New(env, "feed lines must be positive")
@@ -236,18 +236,17 @@ Napi::Value printForm(const Napi::CallbackInfo& info)
         }
         commands.push_back({
             step.type,
-            step.text.empty() ? nullptr : rendered[i].c_str(),
+            rendered[i],
             step.value,
-            step.data.empty() ? nullptr : step.data.data(),
-            step.data.size(),
+            step.data,
             step.width,
             step.height,
-            step.secondaryText.empty() ? nullptr : renderedSecondary[i].c_str()
+            renderedSecondary[i]
         });
     }
 
-    const PE_Result result = pe_print_commands(printer, commands.data(), commands.size());
-    if (result != PE_OK) {
+    const PE_Result result = pe_print_commands(printer, commands);
+    if (result != PE_Result::PE_OK) {
         throwResult(env, result);
         return env.Undefined();
     }
@@ -281,8 +280,8 @@ Napi::Value printJson(const Napi::CallbackInfo& info)
         json = value.As<Napi::String>().Utf8Value();
     }
 
-    const PE_Result result = pe_print_json(printer, form.c_str(), json.c_str());
-    if (result != PE_OK) {
+    const PE_Result result = pe_print_json(printer, form, json);
+    if (result != PE_Result::PE_OK) {
         throwResult(env, result);
         return env.Undefined();
     }
@@ -317,8 +316,8 @@ Napi::Value initialize(const Napi::CallbackInfo& info)
     const std::string type = stringOption(input, "printerType", "AUTO");
     const std::string port = stringOption(input, "port");
     const PE_PrinterConfig config{
-        type.c_str(),
-        port.c_str(),
+        type,
+        port,
         intOption(input, "baudRate", 115200),
         intOption(input, "dataBits", 8),
         intOption(input, "stopBits", 1),
@@ -341,8 +340,8 @@ Napi::Value initialize(const Napi::CallbackInfo& info)
         return env.Undefined();
     }
 
-    const PE_Result result = pe_initialize(printer, &config);
-    if (result != PE_OK) {
+    const PE_Result result = pe_initialize(printer, config);
+    if (result != PE_Result::PE_OK) {
         throwResult(env, result);
         return env.Undefined();
     }
@@ -364,8 +363,8 @@ Napi::Value printTest(const Napi::CallbackInfo& info)
 
     const PE_Result result = text.empty()
         ? pe_print_test(printer)
-        : pe_print_test_text(printer, text.c_str());
-    if (result != PE_OK) {
+        : pe_print_test_text(printer, text);
+    if (result != PE_Result::PE_OK) {
         throwResult(info.Env(), result);
         return info.Env().Undefined();
     }
@@ -375,8 +374,8 @@ Napi::Value printTest(const Napi::CallbackInfo& info)
 
 Napi::Value getPrinterType(const Napi::CallbackInfo& info)
 {
-    const char* type = pe_get_printer_type(printer);
-    return type ? Napi::String::New(info.Env(), type) : info.Env().Null();
+    const std::string type = pe_get_printer_type(printer);
+    return !type.empty() ? Napi::String::New(info.Env(), type) : info.Env().Null();
 }
 
 Napi::Value getComPorts(const Napi::CallbackInfo& info)
