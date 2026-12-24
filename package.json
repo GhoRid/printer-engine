@@ -1,6 +1,6 @@
 {
   "name": "@ghorid/printer-engine",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "repository": "github:GhoRid/printer-engine",
   "main": "node/index.js",
   "types": "node/index.d.ts",
